@@ -1,4 +1,5 @@
 // 이전 사이트 URL 리디렉션 테스트(next.config.ts redirects()): 대상·상태 코드 고정, 연속 리디렉션·루프 방지, 현재 페이지 보호.
+// 브랜드 카드 QR 주소(/card, 2026-12-22)는 Home으로 가는 유일한 임시(307) 리디렉션이다.
 // 실제 요청 동작(쿼리 유지·최종 200)은 개발 서버에서 curl로 확인한다.
 import assert from "node:assert/strict";
 import { register } from "node:module";
@@ -23,7 +24,11 @@ const EXPECTED: Array<[string, string, boolean]> = [
   ["/korea", "/portfolio", true],
   ["/landing/korea", "/portfolio", true],
   ["/landing/dashboard", "/portfolio", true],
+  ["/card", "/", false],
 ];
+
+/** QR code URL printed on the brand card: the only redirect allowed to land on Home. */
+const BRAND_CARD = "/card";
 
 /** Next.js path matching for the patterns used here: literal paths and a trailing `:path*`; case-insensitive. */
 function matches(source: string, pathname: string): boolean {
@@ -64,10 +69,10 @@ test("current pages and API routes are never redirected", () => {
 
 test("no catch-all: unknown URLs stay 404 instead of being sent to Home", () => {
   for (const r of redirects) {
-    assert.notEqual(pathOf(r.destination), ROUTES.home, `${r.source} sends to Home`);
+    if (r.source !== BRAND_CARD) assert.notEqual(pathOf(r.destination), ROUTES.home, `${r.source} sends to Home`);
     assert.ok(!/^\/:[a-z]+[*+]?$/i.test(r.source), `${r.source} matches every URL`);
   }
-  for (const path of ["/landing", "/landing/unknown", "/catalog", "/does-not-exist", "/dashboardx"]) {
+  for (const path of ["/landing", "/landing/unknown", "/catalog", "/does-not-exist", "/dashboardx", "/card/x", "/cards"]) {
     assert.equal(redirects.find((r) => matches(r.source, path)), undefined, `${path} should stay 404`);
   }
 });
@@ -76,4 +81,11 @@ test("removed admin and test pages stay 404 (no public redirect)", () => {
   for (const path of ["/admin", "/admin/login", "/admin/deals", "/test"]) {
     assert.equal(redirects.find((r) => matches(r.source, path)), undefined, `${path} should stay 404`);
   }
+});
+
+test("brand card QR URL: /card is a temporary (307) redirect, so its destination can change later", () => {
+  const card = redirects.filter((r) => matches(r.source, BRAND_CARD));
+  assert.equal(card.length, 1);
+  assert.equal(card[0].permanent, false);
+  assert.equal(pathOf(card[0].destination), ROUTES.home);
 });

@@ -1,5 +1,12 @@
 import type { NextConfig } from "next";
 
+/**
+ * Brand card QR code (2026-12-22): the printed URL https://www.medidakos.com/card never changes, only this
+ * destination does. Temporary (307) so browsers do not cache it and a later change applies at once.
+ * Campaign parameters can be added here later (e.g. "/?utm_source=…"); a visitor's own query string is kept.
+ */
+const BRAND_CARD_DESTINATION = "/";
+
 const nextConfig: NextConfig = {
   // Pages of the previous site that the renewal removed (destinations confirmed 2026-11-13). Query strings (UTM)
   // pass through. /test and /admin/* stay 404 on purpose.
@@ -20,6 +27,8 @@ const nextConfig: NextConfig = {
       { source: "/korea", destination: "/portfolio", permanent: true },
       { source: "/landing/korea", destination: "/portfolio", permanent: true },
       { source: "/landing/dashboard", destination: "/portfolio", permanent: true },
+      // Brand card QR code: temporary (307), destination above.
+      { source: "/card", destination: BRAND_CARD_DESTINATION, permanent: false },
     ];
   },
   images: {
