@@ -128,6 +128,27 @@ function addMoq(builder, value) {
 }
 
 /**
+ * How did you hear about us? (2026-12-21): the first answer only; every later answer stays in the internal note.
+ * profileOnce fills each empty field on its own, so the option and its "Please specify" text are handled as one pair:
+ * if the profile already has either one, neither is sent. Otherwise a later inquiry's text would join an earlier option.
+ */
+function addReferral(builder, doc, existingProfile) {
+  const source = text(doc.referralSource);
+  const detail = source === "Other" ? text(doc.referralSourceDetail) : "";
+  const existing = existingProfile || {};
+  if (source && !hasValue(existing.referralSource) && hasValue(existing.referralSourceDetail)) {
+    builder.skip("referralSource", "referral_kept");
+  } else {
+    builder.once("referralSource", source);
+  }
+  if (detail && hasValue(existing.referralSource) && !hasValue(existing.referralSourceDetail)) {
+    builder.skip("referralSourceDetail", "referral_kept");
+  } else {
+    builder.once("referralSourceDetail", detail);
+  }
+}
+
+/**
  * @param {object} input
  * @param {"users"|"contact"|"landingRequests"|"orders"} input.kind
  * @param {object} input.data           제출 문서
@@ -156,6 +177,7 @@ function buildProfileUpdate({ kind, data, uid, orderId, orderCount, user, existi
     builder.once("email", normalizeEmail(doc.email));
     builder.once("brandCompanyName", text(doc.companyName));
     addMarket(builder, doc.country);
+    addReferral(builder, doc, existingProfile);
     builder.once("firstSource", "contact");
     return builder.done();
   }

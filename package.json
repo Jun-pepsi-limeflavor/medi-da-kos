@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@channel.io/channel-web-sdk-loader": "^2.0.2",
+    "@radix-ui/react-select": "2.4.4",
     "firebase": "^12.13.0",
     "firebase-admin": "13.6.0",
     "lucide-react": "^1.16.0",

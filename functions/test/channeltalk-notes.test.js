@@ -286,6 +286,16 @@ test("Contact v2: 새 항목을 읽기 쉽게 표시하고 기타 항목이 생�
   assert.deepEqual(l.slice(-2), ["기록: contact/c2", "이메일: buyer@example.com"]);
 });
 
+test("Contact v2 유입 경로: 고객 정보에 선택지를, Other는 상세를 덧붙여 표시하고 기타 항목은 생기지 않는다", () => {
+  const note = (extra) => buildNotes({ kind: "contact", docId: "c4", data: { ...contactV2, ...extra }, receivedAt, profileResult })[0];
+  assert.ok(lines(note({ referralSource: "Instagram" })).includes("유입 경로(고객 선택): Instagram"));
+  assert.ok(lines(note({ referralSource: "Other" })).includes("유입 경로(고객 선택): Other"));
+  const other = note({ referralSource: "Other", referralSourceDetail: "A podcast" });
+  assert.ok(lines(other).includes("유입 경로(고객 선택): Other — A podcast"));
+  assert.ok(other.indexOf("유입 경로(고객 선택)") > other.indexOf("■ 고객 정보"));
+  assert.ok(!other.includes("■ 기타 항목"));
+});
+
 test("Contact v2: 선택 항목이 없으면 '-', 프로모션 미표시 기간에는 관심 줄이 없다", () => {
   const { website, launchDate, message, promoInterest, ...required } = contactV2;
   void website; void launchDate; void message; void promoInterest;

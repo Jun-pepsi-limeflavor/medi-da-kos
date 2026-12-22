@@ -162,6 +162,8 @@ function planProfile(records, existingProfile, usersByUid) {
       existingProfile,
     });
     for (const [field, value] of Object.entries(profileOnce)) {
+      // Merged field by field here, so the "Other" text could be paired with another inquiry's option. Notes keep it.
+      if (field === "referralSourceDetail") continue;
       if (!candidates.has(field)) candidates.set(field, []);
       candidates.get(field).push({ value, source: record.source });
     }

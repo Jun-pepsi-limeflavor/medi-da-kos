@@ -11,6 +11,9 @@
 //   형식 오류만 남으면 "Please correct the highlighted fields and try again.", 마지막 오류를 고치면 재제출 없이 즉시 사라짐(자동 제출 없음).
 //   실제 제출 실패 안내(submitError)는 입력 검증과 별개로 다음 제출 때까지 유지
 // - 포커스 해제 시 수량만 천 단위 쉼표로 표기 정리
+// - 유입 경로(2026-12-21, Figma 12/21 Contact - Lead Source): Website 아래 선택 입력 드롭다운(공통 Select).
+//   Other일 때만 Please specify(최대 100자, 선택 입력) 표시. Other에서 벗어나거나 선택을 해제하면 상세 입력값을 비운다.
+//   고객 직접 응답이라 쿠키 동의와 관계없이 저장한다(UTM·gaClientId 자동 수집과 별개). GA4 이벤트·매개변수는 추가하지 않는다
 // - 2026.11.11 확정: Desired launch date·Message는 선택 항목(* 없음, 비워도 제출). 출시일은 형식 없는 텍스트
 //   (placeholder 'e.g., Q1 2027, March 2027, or TBD'). Message 아래 8px에 MOQ 안내와 같은 스타일의 안내 문구, placeholder는 기존 그대로
 // - 프로모션 기간: 관심 체크박스 표시(기본 미선택, 고객이 직접 선택), 선택 여부는 문의 데이터의 별도 항목(promoInterest).
@@ -40,6 +43,9 @@ import { BriefUpload, type BriefFileStatus } from "@/components/contact/BriefUpl
 import {
   INQUIRY_FIELDS,
   OPTIONAL_FIELDS,
+  REFERRAL_DETAIL_MAX,
+  REFERRAL_OTHER,
+  REFERRAL_SOURCES,
   formatQuantity,
   inquiryErrorSummary,
   toBriefFileMeta,
@@ -52,6 +58,7 @@ import {
 import { Button } from "@/components/ui/Button";
 import { FormMessage } from "@/components/ui/FormMessage";
 import { Input } from "@/components/ui/Input";
+import { Select } from "@/components/ui/Select";
 import { BRIEF_TEMPLATE } from "@/lib/config/downloads";
 import { SUPPORT_EMAIL } from "@/lib/config/site";
 import { useAuth } from "@/lib/auth/auth-context";
@@ -84,6 +91,8 @@ const EMPTY: InquiryValues = {
   targetMarkets: "",
   launchDate: "",
   message: "",
+  referralSource: "",
+  referralSourceDetail: "",
 };
 
 type FieldConfig = {
@@ -93,6 +102,7 @@ type FieldConfig = {
   inputMode?: "numeric" | "text";
   autoComplete?: string;
   note?: string;
+  maxLength?: number;
 };
 
 /** Helper text under an input (same style for the quantity MOQ note and the Message note). */
@@ -105,6 +115,13 @@ const FIELDS: Record<InquiryField, FieldConfig> = {
   company: { label: "Company / brand name *", placeholder: "Your company or brand", autoComplete: "organization" },
   country: { label: "Country *", placeholder: "Your country", autoComplete: "country-name" },
   website: { label: "Website or social link", placeholder: "https://", type: "url", autoComplete: "url" },
+  // Figma 12/21 Contact - Lead Source: optional select; "Please specify" only while Other is selected.
+  referralSource: { label: "How did you hear about us?", placeholder: "Select an option" },
+  referralSourceDetail: {
+    label: "Please specify",
+    placeholder: "Tell us how you heard about us",
+    maxLength: REFERRAL_DETAIL_MAX,
+  },
   productCategory: { label: "Product category *", placeholder: "e.g., serum, sunscreen, cushion" },
   quantity: {
     label: "Estimated quantity per SKU *",
@@ -172,6 +189,12 @@ export function InquiryForm({ showPromo }: { showPromo: boolean }) {
       else delete next[field];
       return next;
     });
+  };
+
+  /** Leaving Other (another option or clearing) empties "Please specify". */
+  const onReferralSourceChange = (value: string) => {
+    onChange("referralSource", value);
+    if (value !== REFERRAL_OTHER) onChange("referralSourceDetail", "");
   };
 
   /** Blur only tidies the display (no validation): quantity thousands commas. */
@@ -286,6 +309,7 @@ export function InquiryForm({ showPromo }: { showPromo: boolean }) {
           placeholder={config.placeholder}
           type={config.type ?? "text"}
           inputMode={config.inputMode}
+          maxLength={config.maxLength}
           autoComplete={config.autoComplete ?? "off"}
           aria-required={OPTIONAL_FIELDS.has(name) ? undefined : true}
           aria-describedby={config.note ? noteId : undefined}
@@ -327,6 +351,19 @@ export function InquiryForm({ showPromo }: { showPromo: boolean }) {
           {field("country")}
         </div>
         {field("website")}
+        {/* Figma: select and its "Please specify" field 16px apart, as one group under Website. */}
+        <div className="flex min-w-0 flex-col gap-4">
+          <Select
+            id={idFor("referralSource")}
+            label={FIELDS.referralSource.label}
+            placeholder={FIELDS.referralSource.placeholder}
+            options={REFERRAL_SOURCES}
+            value={values.referralSource}
+            onChange={onReferralSourceChange}
+            clearable
+          />
+          {values.referralSource === REFERRAL_OTHER ? field("referralSourceDetail") : null}
+        </div>
       </div>
 
       <div

@@ -316,3 +316,18 @@ test("같은 입력을 반복하거나 순서를 바꿔도 결과가 같고 입�
   assert.deepEqual(reversed, first);
   assert.deepEqual(input, before);
 });
+
+test("리뉴얼 Contact의 Other 상세는 이관하지 않는다(다른 문의의 유입 경로와 섞이지 않게)", async () => {
+  const v2 = { formVersion: 2, companyName: "Acme" };
+  const result = await plan({
+    records: [
+      contact("c1", "r@buyer.test", { ...v2, referralSource: "Instagram", createdAt: 1000 }),
+      contact("c2", "r@buyer.test", { ...v2, referralSource: "Other", referralSourceDetail: "A podcast", createdAt: 2000 }),
+    ],
+    mappings: { "r@buyer.test": { channelUserId: "ch1" } },
+    channel: { users: { ch1: lead("ch1", { email: "r@buyer.test" }) }, idsByEmail: { "r@buyer.test": ["ch1"] } },
+  });
+  const { profile } = customerOf(result, "r@buyer.test");
+  assert.equal(profile.fields.referralSource, "field_conflict");
+  assert.ok(!("referralSourceDetail" in profile.profileOnce));
+});

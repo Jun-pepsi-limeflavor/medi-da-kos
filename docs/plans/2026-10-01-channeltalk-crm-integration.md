@@ -85,7 +85,7 @@
 
 | 구분 | 필드 |
 |---|---|
-| 처음 한 번만(`profileOnce`) | `name`(실제 사람 이름일 때만), `email`, `brandCompanyName`, `mobileNumber`(`+` 국가번호가 붙은 명확한 형식일 때만, 아니면 원문은 내부대화에만), `marketCountry`(아래), `product`, `moq`(정확한 정수일 때만), `businessType`, `referralSource`, `firstSource` |
+| 처음 한 번만(`profileOnce`) | `name`(실제 사람 이름일 때만), `email`, `brandCompanyName`, `mobileNumber`(`+` 국가번호가 붙은 명확한 형식일 때만, 아니면 원문은 내부대화에만), `marketCountry`(아래), `product`, `moq`(정확한 정수일 때만), `businessType`, `referralSource`, `referralSourceDetail`(아래 표의 한 쌍 규칙), `firstSource` |
 | 자동 관리(항상 갱신) | `briefStep`, `briefStepLabel`, `briefStatus`, `briefUpdatedAt`, `lastOrderId`, `orderCount`, `lastCheckoutCompletedAt`, `firebaseUid`, `lastContactAt`(2차) |
 | 절대 건드리지 않음 | `shippingAddress`, `description`, `nextAction`, `manufacturer`, `landlineNumber`, `firstName`, `lastName`, 담당자 태그, UTM·referrer(Channel 자동), 시스템 필드, `unsubscribe*` |
 | 더 이상 쓰지 않음 | 예전 boot 키 `companyName`, `country`(기존 값 처리는 이관에서 결정) |
@@ -102,7 +102,8 @@
 | `orderCount` | 숫자 | 테스트 제외 제출 주문 수 |
 | `firstSource` | 문자열 | `contact` / `landing-korea` / `landing-catalog` / `landing-dashboard` / `signup` |
 | `businessType` | List | 폼 영문 원문 6종: `Salon, Spa, Esthetician, MUA` / `Existing Beauty Brand` / `Influencer / Creator` / `Agency` / `New Entrepreneur` / `Other` |
-| `referralSource` | 문자열 | 폼 영문 원문 6종: `Search (Google, Bing, etc.)` / `I saw an ad` / `Social Media` / `A friend` / `Events` / `Other` |
+| `referralSource` | 문자열 | 폼 영문 원문 그대로. 리뉴얼 전 6종: `Search (Google, Bing, etc.)` / `I saw an ad` / `Social Media` / `A friend` / `Events` / `Other`. 리뉴얼 Contact(formVersion 2, 2026-12-21~) 10종: `Search engine (Google, Bing, etc.)` / `Online advertising (Google Ads, Meta Ads, etc.)` / `Instagram` / `TikTok` / `LinkedIn` / `Facebook` / `Email from Medidakos` / `AI tools (ChatGPT, etc.)` / `Referral (friend, colleague, partner)` / `Other`. 처음 값만 남기고, 이후 문의의 응답은 상담 내부 메모(■ 고객 정보 `유입 경로(고객 선택)`)에서 본다. 예전 값은 바꾸지 않으며, 분석할 때 두 목록을 묶는다 |
+| `referralSourceDetail` | 문자열 | 2026-12-22 Desk에 생성(`유입 경로 (기타 상세)`). 리뉴얼 Contact에서 `Other`를 고르고 상세를 쓴 경우만, 고객 입력 원문(최대 100자). **`referralSource`와 한 쌍으로 다룬다:** 프로필에 둘 중 하나라도 값이 있으면 둘 다 보내지 않는다(`profileOnce`는 필드마다 따로 채우므로, 이전 문의의 선택지에 다른 문의의 상세가 붙는 것을 막는다). 상세가 비었거나 다른 선택지면 보내지 않는다. 기존 고객 이관(migration)은 이 필드를 쓰지 않는다. `referralSource`가 `Other`가 아닌데 값이 있으면 Channel의 고객 통합(빈 칸만 리드 값으로 채움)이나 거의 동시에 접수된 두 문의로 생긴 것이니 내부 메모를 기준으로 본다 |
 
 ### 어느 요청으로 쓰는가 (T3·T7 실제 검증, 2026-10-02)
 

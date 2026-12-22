@@ -1,5 +1,6 @@
 // Contact 문의 폼 검증 규칙 테스트: 필수·선택 항목(2026.11.11: 출시일·Message 선택), 이메일·웹 주소, 수량(5,000 이상 정수),
-// 희망 출시일 자유 문자열, 브리프 첨부 제한, 폼 하단 오류 안내, 저장 형식 변환(toInquiryFields, formVersion 2).
+// 희망 출시일 자유 문자열, 브리프 첨부 제한, 폼 하단 오류 안내, 저장 형식 변환(toInquiryFields, formVersion 2),
+// 유입 경로 선택지(referralSource 영문 문구 그대로)·Other 상세(referralSourceDetail, 최대 100자).
 import assert from "node:assert/strict";
 import { register } from "node:module";
 import { test } from "node:test";
@@ -7,8 +8,8 @@ import { test } from "node:test";
 register("../esm-alias-loader.mjs", import.meta.url);
 const v = await import("../../src/components/contact/inquiry-validation.ts");
 
-test("required fields: everything except Website, Desired launch date and Message", () => {
-  const optional = ["website", "launchDate", "message"];
+test("required fields: everything except Website, How did you hear about us?, Desired launch date and Message", () => {
+  const optional = ["website", "referralSource", "referralSourceDetail", "launchDate", "message"];
   for (const field of v.INQUIRY_FIELDS) {
     const expected = optional.includes(field) ? null : v.INQUIRY_MESSAGES.required;
     assert.equal(v.validateInquiryField(field, "   "), expected, field);
@@ -55,6 +56,7 @@ test("a form with only the required fields filled has no errors", () => {
   const values = {
     fullName: "Test", email: "name@company.com", company: "Brand", country: "US", website: "",
     productCategory: "Serum", quantity: "5,000", targetMarkets: "US", launchDate: "", message: "",
+    referralSource: "", referralSourceDetail: "",
   };
   assert.deepEqual(v.validateInquiry(values), {});
   assert.deepEqual(Object.keys(v.validateInquiry({ ...values, fullName: "" })), ["fullName"]);
@@ -126,6 +128,8 @@ const filled = {
   targetMarkets: " Germany, France ",
   launchDate: "   ",
   message: "",
+  referralSource: "",
+  referralSourceDetail: "",
 };
 
 test("toInquiryFields: trims ends only, renames keys, whole-number quantity, omits empty optional fields", () => {
@@ -156,3 +160,53 @@ test("toInquiryFields: keeps filled optional fields (message line breaks intact)
 test("toInquiryFields: refuses an unvalidated quantity", () => {
   assert.throws(() => v.toInquiryFields({ ...filled, quantity: "about 5k" }));
 });
+
+test("referral source: the 10 confirmed options, in order, saved as their English text", () => {
+  assert.deepEqual(v.REFERRAL_SOURCES, [
+    "Search engine (Google, Bing, etc.)",
+    "Online advertising (Google Ads, Meta Ads, etc.)",
+    "Instagram",
+    "TikTok",
+    "LinkedIn",
+    "Facebook",
+    "Email from Medidakos",
+    "AI tools (ChatGPT, etc.)",
+    "Referral (friend, colleague, partner)",
+    "Other",
+  ]);
+  assert.equal(v.REFERRAL_DETAIL_MAX, 100);
+  for (const option of v.REFERRAL_SOURCES) {
+    const out = v.toInquiryFields({ ...filled, referralSource: option });
+    assert.equal(out.referralSource, option);
+    assert.ok(!("referralSourceDetail" in out), option);
+  }
+});
+
+test("referral source: not chosen or unknown value → both fields omitted", () => {
+  for (const value of ["", "google", "Search", " Instagram"]) {
+    const out = v.toInquiryFields({ ...filled, referralSource: value, referralSourceDetail: "x" });
+    assert.ok(!("referralSource" in out), value);
+    assert.ok(!("referralSourceDetail" in out), value);
+  }
+});
+
+test("referral source Other: detail trimmed, kept only when filled, cut to 100 characters", () => {
+  assert.deepEqual(
+    pick(v.toInquiryFields({ ...filled, referralSource: "Other", referralSourceDetail: "  A podcast  " })),
+    { referralSource: "Other", referralSourceDetail: "A podcast" },
+  );
+  assert.deepEqual(pick(v.toInquiryFields({ ...filled, referralSource: "Other", referralSourceDetail: "   " })), {
+    referralSource: "Other",
+  });
+  const long = v.toInquiryFields({ ...filled, referralSource: "Other", referralSourceDetail: "a".repeat(150) });
+  assert.equal(long.referralSourceDetail?.length, 100);
+  // A detail left over from Other is never saved with another option.
+  assert.deepEqual(
+    pick(v.toInquiryFields({ ...filled, referralSource: "Instagram", referralSourceDetail: "stale" })),
+    { referralSource: "Instagram" },
+  );
+});
+
+function pick(out: Record<string, unknown>) {
+  return Object.fromEntries(Object.entries(out).filter(([k]) => k.startsWith("referralSource")));
+}

@@ -107,10 +107,19 @@ service cloud.firestore {
           && (data.briefFiles.size() < 3 || validBriefFile(data.briefFiles[2])));
     }
 
+    // How did you hear about us? (2026-12-21, optional): the chosen option's English text, same list and order as
+    // REFERRAL_SOURCES (src/components/contact/inquiry-validation.ts). "Please specify" (1–100) only with Other.
+    function validReferralSource(data) {
+      return (!('referralSource' in data)
+          || data.referralSource in ['Search engine (Google, Bing, etc.)', 'Online advertising (Google Ads, Meta Ads, etc.)', 'Instagram', 'TikTok', 'LinkedIn', 'Facebook', 'Email from Medidakos', 'AI tools (ChatGPT, etc.)', 'Referral (friend, colleague, partner)', 'Other'])
+        && (!('referralSourceDetail' in data)
+          || (data.get('referralSource', '') == 'Other' && validLandingString(data.referralSourceDetail, 100)));
+    }
+
     function validContactV2() {
       let data = request.resource.data;
       return data.keys().hasAll(['formVersion', 'fullName', 'email', 'companyName', 'country', 'productCategory', 'quantityPerSku', 'targetMarkets', 'isTest', 'status', 'createdAt', 'serverCreatedAt'])
-        && data.keys().hasOnly(['formVersion', 'fullName', 'email', 'companyName', 'country', 'productCategory', 'quantityPerSku', 'targetMarkets', 'website', 'launchDate', 'message', 'promoInterest', 'briefFiles', 'utmSource', 'utmMedium', 'utmCampaign', 'utmContent', 'utmTerm', 'pageUrl', 'gaClientId', 'userAgent', 'uid', 'channelUserId', 'isTest', 'status', 'createdAt', 'serverCreatedAt'])
+        && data.keys().hasOnly(['formVersion', 'fullName', 'email', 'companyName', 'country', 'productCategory', 'quantityPerSku', 'targetMarkets', 'website', 'referralSource', 'referralSourceDetail', 'launchDate', 'message', 'promoInterest', 'briefFiles', 'utmSource', 'utmMedium', 'utmCampaign', 'utmContent', 'utmTerm', 'pageUrl', 'gaClientId', 'userAgent', 'uid', 'channelUserId', 'isTest', 'status', 'createdAt', 'serverCreatedAt'])
         && validBriefFiles(data)
         && data.formVersion == 2
         && validLandingString(data.fullName, 100)
@@ -124,6 +133,7 @@ service cloud.firestore {
         && data.quantityPerSku <= 100000000
         && validLandingString(data.targetMarkets, 300)
         && validLandingOptionalString('website', 500)
+        && validReferralSource(data)
         && validLandingOptionalString('launchDate', 100)
         && validLandingOptionalString('message', 5000)
         && (!('promoInterest' in data) || data.promoInterest is bool)

@@ -6,6 +6,7 @@
  * 관리자 수신함에 임의 HTML(링크·이미지·가짜 안내문)을 심을 수 있으므로 모두 이스케이프한다.
  * 제목은 HTML이 아니므로 이스케이프하지 않는다(줄바꿈은 gmail-notify가 막는다).
  * 리뉴얼 Contact(formVersion 2, 2026-11)는 새 항목을 보여 주고, 기존 문서는 예전 양식 그대로 만든다.
+ * 리뉴얼 유입 경로(2026-12-21): referralSource(영문 선택지 그대로)와 Other 상세(referralSourceDetail)를 한 줄로 표시한다.
  * 브리프 첨부(briefFiles)가 있으면 파일 이름과 Drive 폴더 링크(briefFolderUrl, drive.google.com만)를 덧붙인다.
  */
 
@@ -29,9 +30,15 @@ function briefRows(contact, briefFolderUrl) {
           <p><strong>Drive 폴더:</strong> ${folder}</p>`;
 }
 
+/** How did you hear about us? (2026-12-21): the chosen option, with the "Please specify" text after Other. */
+function referralText(contact) {
+  const source = typeof contact.referralSource === "string" ? contact.referralSource.trim() : "";
+  const detail = typeof contact.referralSourceDetail === "string" ? contact.referralSourceDetail.trim() : "";
+  return source && detail ? `${source} — ${detail}` : source;
+}
+
 function buildContactAdminEmailV2({ contactId, contact, submittedAt, utm, briefFolderUrl }) {
   const legacyRows = [
-    contact.referralSource && `<p><strong>유입 경로:</strong> ${field(contact.referralSource)}</p>`,
     contact.businessType && `<p><strong>비즈니스 유형:</strong> ${field(contact.businessType)}</p>`,
   ].filter(Boolean).map((row) => `\n          ${row}`).join("");
   const promoRow = typeof contact.promoInterest === "boolean"
@@ -47,6 +54,7 @@ function buildContactAdminEmailV2({ contactId, contact, submittedAt, utm, briefF
           <p><strong>이메일:</strong> ${field(contact.email)}</p>
           <p><strong>국가(고객 소재지):</strong> ${field(contact.country)}</p>
           <p><strong>웹사이트·SNS:</strong> ${field(contact.website)}</p>
+          <p><strong>유입 경로(고객 선택):</strong> ${field(referralText(contact))}</p>
           <p><strong>제품 카테고리:</strong> ${field(contact.productCategory)}</p>
           <p><strong>SKU당 예상 수량:</strong> ${quantityText(contact.quantityPerSku)}</p>
           <p><strong>판매 대상 시장:</strong> ${field(contact.targetMarkets)}</p>

@@ -205,6 +205,45 @@ test("Contact v2(리뉴얼): 이름·이메일·회사·고객 국가만, 판매
   assertNoForbidden(update);
 });
 
+const referralContact = {
+  formVersion: 2, fullName: "Jane Doe", email: "jane@example.com", companyName: "Acme Beauty", country: "United States",
+};
+const referral = (answers, existingProfile) => {
+  const update = buildProfileUpdate({ kind: "contact", data: { ...referralContact, ...answers }, existingProfile });
+  const { referralSource, referralSourceDetail } = update.profileOnce;
+  assert.ok(!("referralSource" in update.profile) && !("referralSourceDetail" in update.profile));
+  return { sent: [referralSource, referralSourceDetail], skipped: update.result.skipped };
+};
+
+test("Contact v2 유입 경로: 빈 프로필이면 Other와 상세를 함께, 처음 한 번만(profileOnce) 보낸다", () => {
+  for (const existing of [undefined, {}, { referralSource: "", referralSourceDetail: "" }]) {
+    assert.deepEqual(referral({ referralSource: "Other", referralSourceDetail: " A podcast " }, existing).sent, ["Other", "A podcast"]);
+  }
+});
+
+test("Contact v2 유입 경로: 상세가 비었거나 Other가 아니면 상세를 보내지 않는다", () => {
+  assert.deepEqual(referral({ referralSource: "Other" }).sent, ["Other", undefined]);
+  assert.deepEqual(referral({ referralSource: "Other", referralSourceDetail: "   " }).sent, ["Other", undefined]);
+  assert.deepEqual(referral({ referralSource: "Instagram", referralSourceDetail: "stale" }).sent, ["Instagram", undefined]);
+  assert.deepEqual(referral({ referralSourceDetail: "stale" }).sent, [undefined, undefined]);
+  assert.deepEqual(referral({}).sent, [undefined, undefined]);
+});
+
+test("Contact v2 유입 경로: 프로필에 둘 중 하나라도 있으면 다른 문의의 답과 섞지 않는다", () => {
+  const other = { referralSource: "Other", referralSourceDetail: "A podcast" };
+  const kept = referral(other, { referralSource: "Instagram" });
+  assert.deepEqual(kept.sent, [undefined, undefined]);
+  assert.equal(kept.skipped.referralSource, "already_set");
+  assert.equal(kept.skipped.referralSourceDetail, "referral_kept");
+  // The first inquiry chose Other without text: a later inquiry's text must not fill it in.
+  assert.deepEqual(referral(other, { referralSource: "Other" }).sent, [undefined, undefined]);
+  assert.deepEqual(referral(other, { referralSource: "Other", referralSourceDetail: "A magazine" }).sent, [undefined, undefined]);
+  // Only the text is left on the profile: do not put a new option in front of it.
+  const orphan = referral({ referralSource: "Instagram" }, { referralSourceDetail: "A magazine" });
+  assert.deepEqual(orphan.sent, [undefined, undefined]);
+  assert.equal(orphan.skipped.referralSource, "referral_kept");
+});
+
 test("Contact v2: 이름이 회사명과 같거나 국가를 변환할 수 없으면 미반영 사유를 남긴다", () => {
   const update = buildProfileUpdate({
     kind: "contact",
