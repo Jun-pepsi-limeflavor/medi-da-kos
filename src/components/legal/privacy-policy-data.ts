@@ -3,7 +3,7 @@
 // - 2026-11-26 팀 검토본 반영: 2.2·5(5.1~5.5)·6·7·8 개정, 미구현 대시보드·자동 탈퇴 문구 제외(1·2.1·3·8·10), 14에 개인정보 보호책임자 추가.
 //   원문은 Notion 작업본(Medidakos_개인정보처리방침 영문). 6·7은 법률 검토 미완료 상태의 팀 확정 문구
 // - 추가한 것은 링크뿐: 웹사이트 주소 → Home, Medidakos 이메일 → mailto, 'Section 2.3'·'Section 5' → 해당 위치, 7의 Google 문의 URL
-// - 시행일·최종 수정일: 2026년 11월 26일
+// - 시행일·최종 수정일: 2026년 12월 22일
 import type { LegalDocumentData } from "@/components/legal/LegalDocument";
 
 const WEBSITE = { text: "https://www.medidakos.com/", href: "/" };
@@ -11,9 +11,9 @@ const EMAIL = { text: "support@medidakos.com", href: "mailto:support@medidakos.c
 
 export const PRIVACY_POLICY: LegalDocumentData = {
   title: "Privacy Policy",
-  effectiveDate: "November 26, 2026",
+  effectiveDate: "December 22, 2026",
   emailLocation: "privacy-policy",
-  lastUpdated: "November 26, 2026",
+  lastUpdated: "December 22, 2026",
   sections: [
     {
       id: "privacy-introduction",
@@ -63,6 +63,7 @@ export const PRIVACY_POLICY: LegalDocumentData = {
             "Product category",
             "Estimated order quantity per SKU",
             "Company website or social media links",
+            "How users heard about us, including any details they choose to provide",
             "Product development briefs and related materials voluntarily uploaded by users",
             "Information subsequently provided through email or other business communications",
             "Preferences regarding promotional inquiries",
@@ -152,6 +153,7 @@ export const PRIVACY_POLICY: LegalDocumentData = {
             "Maintaining website security and functionality",
             "Analyzing website performance",
             "Measuring advertising performance",
+            "Understanding how customers find our services",
             "Complying with legal and regulatory obligations",
           ],
         },

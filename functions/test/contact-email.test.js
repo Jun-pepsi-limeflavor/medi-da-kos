@@ -139,8 +139,17 @@ test("리뉴얼 Contact(formVersion 2): 새 항목을 표시하고 기존 전용
     "희망 출시 시점:</strong> Q1 2027", "프로모션 관심:</strong> 아니오", "회원 여부:</strong> 비회원",
     "UTM:</strong> source=google", "Vegan &lt;b&gt;sunscreen&lt;/b&gt;", "문서 ID:</strong> v2id",
   ]) assert.ok(email.html.includes(part), part);
-  assert.ok(!email.html.includes("유입 경로"));
+  assert.ok(email.html.includes("유입 경로(고객 선택):</strong> -"));
   assert.ok(!email.html.includes("비즈니스 유형"));
+});
+
+test("리뉴얼 Contact 유입 경로: 선택지는 그대로, Other는 상세를 덧붙이고 이스케이프한다", () => {
+  const pick = (extra) => buildContactAdminEmail({ contactId: "r1", contact: { ...contactV2, ...extra }, submittedAt: SUBMITTED_AT }).html;
+  assert.ok(pick({ referralSource: "AI tools (ChatGPT, etc.)" }).includes("유입 경로(고객 선택):</strong> AI tools (ChatGPT, etc.)</p>"));
+  assert.ok(pick({ referralSource: "Other" }).includes("유입 경로(고객 선택):</strong> Other</p>"));
+  assert.ok(pick({ referralSource: "Other", referralSourceDetail: "A <b>podcast</b>" })
+    .includes("유입 경로(고객 선택):</strong> Other — A &lt;b&gt;podcast&lt;/b&gt;</p>"));
+  assert.equal(pick({ referralSource: "Instagram" }).match(/유입 경로/g).length, 1);
 });
 
 test("리뉴얼 Contact: Message·프로모션이 없으면 '-'와 관심 줄 없음", () => {

@@ -35,6 +35,7 @@ const FIELD_LABELS = {
   moq: "MOQ",
   businessType: "businessType",
   referralSource: "referralSource",
+  referralSourceDetail: "referralSourceDetail",
   firstSource: "firstSource",
   firebaseUid: "firebaseUid",
   lastOrderId: "최근 주문 id",
@@ -59,6 +60,7 @@ const SKIP_REASONS = {
   same_as_company: "회사명과 같음",
   no_country_code: "국가번호 없음",
   rejected_by_channel: "Channel이 번호 거부",
+  referral_kept: "기존 유입 경로 유지",
 };
 
 const CONTACT_KEYS = [
@@ -67,7 +69,7 @@ const CONTACT_KEYS = [
   "pageUrl", "gaClientId", "userAgent", "uid", "channelUserId",
   // Renewal Contact (formVersion 2)
   "formVersion", "fullName", "country", "website", "productCategory", "quantityPerSku", "targetMarkets",
-  "launchDate", "promoInterest",
+  "launchDate", "promoInterest", "referralSourceDetail",
   // Brief attachments (2026-11): shown in ■ 브리프. briefArchive is written by Functions, not the customer.
   "briefFiles", "briefArchive",
 ];
@@ -275,7 +277,11 @@ function contactNoteV2(data, { briefFolderUrl } = {}) {
     `회원 여부: ${isBlank(data.uid) ? "비회원" : `회원 (${show(data.uid)})`}`,
   ];
   if (!isBlank(data.businessType)) customer.push(`비즈니스 유형: ${show(data.businessType)}`);
-  if (!isBlank(data.referralSource)) customer.push(`유입 경로(고객 선택): ${show(data.referralSource)}`);
+  // How did you hear about us? (2026-12-21): option text as saved, plus the "Please specify" text after Other.
+  if (!isBlank(data.referralSource)) {
+    const detail = isBlank(data.referralSourceDetail) ? "" : ` — ${show(data.referralSourceDetail)}`;
+    customer.push(`유입 경로(고객 선택): ${show(data.referralSource)}${detail}`);
+  }
   const project = [
     `제품 카테고리: ${show(data.productCategory)}`,
     `SKU당 예상 수량: ${quantityText(data.quantityPerSku)}`,
