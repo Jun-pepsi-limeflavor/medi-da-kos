@@ -40,6 +40,10 @@ export type InquiryFields = {
   /** Where the product will be sold (free text). */
   targetMarkets: string;
   website?: string;
+  /** "How did you hear about us?" — the chosen option's English text (one of REFERRAL_SOURCES). */
+  referralSource?: string;
+  /** "Please specify" (1–100 characters), only with referralSource "Other". */
+  referralSourceDetail?: string;
   launchDate?: string;
   message?: string;
   /** Promotion interest checkbox, only while the promotion runs. */

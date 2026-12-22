@@ -141,11 +141,60 @@ test("리뉴얼: 길이 제한을 넘는 값과 잘못된 타입을 거부한다
   await assertFails(addDoc(anon(env), { ...v2(), userAgent: "x".repeat(1001) }));
 });
 
-test("리뉴얼: 허용 목록 밖의 필드를 거부한다(기존 referralSource·businessType 포함)", async () => {
+test("리뉴얼: 허용 목록 밖의 필드를 거부한다(기존 businessType 포함)", async () => {
   const env = await getTestEnv();
   await assertFails(addDoc(anon(env), { ...v2(), role: "admin" }));
-  await assertFails(addDoc(anon(env), { ...v2(), referralSource: "google" }));
+  await assertFails(addDoc(anon(env), { ...v2(), businessType: "brand" }));
   await assertFails(addDoc(anon(env), { ...v2(), promoCode: "YE2026" }));
+});
+
+const REFERRAL_SOURCES = [
+  "Search engine (Google, Bing, etc.)",
+  "Online advertising (Google Ads, Meta Ads, etc.)",
+  "Instagram",
+  "TikTok",
+  "LinkedIn",
+  "Facebook",
+  "Email from Medidakos",
+  "AI tools (ChatGPT, etc.)",
+  "Referral (friend, colleague, partner)",
+  "Other",
+];
+
+test("리뉴얼 유입 경로: 선택하지 않거나 확정 선택지 10개 중 하나면 허용한다", async () => {
+  const env = await getTestEnv();
+  await assertSucceeds(addDoc(anon(env), v2()));
+  for (const referralSource of REFERRAL_SOURCES) {
+    await assertSucceeds(addDoc(anon(env), { ...v2(), referralSource }));
+  }
+});
+
+test("리뉴얼 유입 경로: 목록에 없는 값·리뉴얼 전 값·대소문자·공백 차이·잘못된 타입을 거부한다", async () => {
+  const env = await getTestEnv();
+  for (const referralSource of ["google", "Search (Google, Bing, etc.)", "Social Media", "instagram", " Instagram", "", 1, null]) {
+    await assertFails(addDoc(anon(env), { ...v2(), referralSource }));
+  }
+});
+
+test("리뉴얼 유입 경로 Other: 상세 1~100자 문자열은 허용하고 상세 없이도 허용한다", async () => {
+  const env = await getTestEnv();
+  await assertSucceeds(addDoc(anon(env), { ...v2(), referralSource: "Other" }));
+  await assertSucceeds(addDoc(anon(env), { ...v2(), referralSource: "Other", referralSourceDetail: "A podcast" }));
+  await assertSucceeds(addDoc(anon(env), { ...v2(), referralSource: "Other", referralSourceDetail: "x".repeat(100) }));
+});
+
+test("리뉴얼 유입 경로 상세: Other가 아니거나 선택이 없거나 빈 값·100자 초과·문자열이 아니면 거부한다", async () => {
+  const env = await getTestEnv();
+  await assertFails(addDoc(anon(env), { ...v2(), referralSource: "Instagram", referralSourceDetail: "x" }));
+  await assertFails(addDoc(anon(env), { ...v2(), referralSourceDetail: "x" }));
+  await assertFails(addDoc(anon(env), { ...v2(), referralSource: "Other", referralSourceDetail: "" }));
+  await assertFails(addDoc(anon(env), { ...v2(), referralSource: "Other", referralSourceDetail: "x".repeat(101) }));
+  await assertFails(addDoc(anon(env), { ...v2(), referralSource: "Other", referralSourceDetail: 7 }));
+});
+
+test("기존 형식: referralSourceDetail은 리뉴얼 전 형식에 허용하지 않는다", async () => {
+  const env = await getTestEnv();
+  await assertFails(addDoc(anon(env), { ...valid, referralSource: "Other", referralSourceDetail: "x" }));
 });
 
 test("리뉴얼: 서버 시각이 아닌 serverCreatedAt과 다른 formVersion을 거부한다", async () => {

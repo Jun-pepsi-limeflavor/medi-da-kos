@@ -3,6 +3,8 @@
 // - 2026.11.11 확정: 희망 출시일(Desired launch date)·Message는 선택 항목. 출시일은 형식 없는 문자열(예: Q1 2027, March 2027, TBD)
 // - 필수·이메일 형식은 Log In·Sign Up과 같은 규칙·문구(lib/auth/validation 재사용)
 // - 수량 천 단위 쉼표 표시
+// - 유입 경로(2026-12-21): 선택 입력. 확정 선택지 10개의 영문 문구를 그대로 referralSource에 저장(리뉴얼 전 폼과 같은 방식),
+//   Other일 때만 Please specify를 referralSourceDetail로 저장(앞뒤 공백 제거, 최대 100자). 선택하지 않으면 둘 다 생략
 // - 저장 형식 변환(toInquiryFields, 2026-11): 문자열은 앞뒤 공백만 제거(단어 사이 공백 유지), 수량은 정수, 빈 선택 항목은 생략.
 //   키·길이는 firestore.rules validContactV2와 같다(company → companyName, quantity → quantityPerSku)
 // - 브리프 첨부: 허용 확장자·파일당 50 MiB(2026-11-17 10 MiB에서 상향)·최대 3개·중복 제외 검증
@@ -23,9 +25,42 @@ export type InquiryValues = {
   targetMarkets: string;
   launchDate: string;
   message: string;
+  /** "" or one of REFERRAL_SOURCES. */
+  referralSource: string;
+  /** Only used while referralSource is "Other". */
+  referralSourceDetail: string;
 };
 
 export type InquiryField = keyof InquiryValues;
+
+/**
+ * "How did you hear about us?" (optional, 2026-12-21). Saved as the English text itself, like the pre-renewal
+ * referralSource. Same list, same order in firestore.rules validContactV2 — never reword a saved option.
+ */
+export const REFERRAL_SOURCES = [
+  "Search engine (Google, Bing, etc.)",
+  "Online advertising (Google Ads, Meta Ads, etc.)",
+  "Instagram",
+  "TikTok",
+  "LinkedIn",
+  "Facebook",
+  "Email from Medidakos",
+  "AI tools (ChatGPT, etc.)",
+  "Referral (friend, colleague, partner)",
+  "Other",
+] as const;
+
+export type ReferralSource = (typeof REFERRAL_SOURCES)[number];
+
+/** The option that shows the "Please specify" field. */
+export const REFERRAL_OTHER: ReferralSource = "Other";
+
+/** "Please specify" limit (firestore.rules allows referralSourceDetail only with Other, 1–100 characters). */
+export const REFERRAL_DETAIL_MAX = 100;
+
+export function isReferralSource(value: string): value is ReferralSource {
+  return (REFERRAL_SOURCES as readonly string[]).includes(value);
+}
 
 /** Display order — the first invalid field in this order gets focus on submit. */
 export const INQUIRY_FIELDS: readonly InquiryField[] = [
@@ -34,6 +69,8 @@ export const INQUIRY_FIELDS: readonly InquiryField[] = [
   "company",
   "country",
   "website",
+  "referralSource",
+  "referralSourceDetail",
   "productCategory",
   "quantity",
   "targetMarkets",
@@ -41,8 +78,17 @@ export const INQUIRY_FIELDS: readonly InquiryField[] = [
   "message",
 ];
 
-/** Optional fields (no * in Figma): Website or social link; Desired launch date and Message since 2026.11.11. */
-export const OPTIONAL_FIELDS: ReadonlySet<InquiryField> = new Set<InquiryField>(["website", "launchDate", "message"]);
+/**
+ * Optional fields (no * in Figma): Website or social link; Desired launch date and Message since 2026.11.11;
+ * How did you hear about us? and its "Please specify" since 2026-12-21.
+ */
+export const OPTIONAL_FIELDS: ReadonlySet<InquiryField> = new Set<InquiryField>([
+  "website",
+  "referralSource",
+  "referralSourceDetail",
+  "launchDate",
+  "message",
+]);
 
 /** Figma: required fields are the ones marked *. */
 export const REQUIRED_FIELDS: ReadonlySet<InquiryField> = new Set(INQUIRY_FIELDS.filter((f) => !OPTIONAL_FIELDS.has(f)));
@@ -154,6 +200,12 @@ export function toInquiryFields(values: InquiryValues, promoInterest?: boolean):
   const launchDate = optional(values.launchDate);
   const message = optional(values.message);
   if (website) fields.website = website;
+  if (isReferralSource(values.referralSource)) {
+    fields.referralSource = values.referralSource;
+    // Detail only with Other: ends trimmed, cut to the limit (the input already stops at 100).
+    const detail = values.referralSourceDetail.trim().slice(0, REFERRAL_DETAIL_MAX).trimEnd();
+    if (values.referralSource === REFERRAL_OTHER && detail) fields.referralSourceDetail = detail;
+  }
   if (launchDate) fields.launchDate = launchDate;
   if (message) fields.message = message;
   if (typeof promoInterest === "boolean") fields.promoInterest = promoInterest;

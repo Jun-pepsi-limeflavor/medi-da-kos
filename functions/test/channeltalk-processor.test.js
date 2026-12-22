@@ -803,7 +803,7 @@ test("재시도 묶음에서 한 건이 처리권 잡기 전에 실패해도 다
 
 // T3 실제 검증: 회원 upsert(PUT /open/users/@{memberId})는 profileOnce를 지키지 않고 기존 값을 덮어쓴다.
 // 그래서 upsert에는 항상 관리하는 firebaseUid만 보내고, 처음 한 번만 넣는 값은 PATCH profileOnce로만 보낸다.
-const ONCE_FIELDS = ["name", "email", "brandCompanyName", "mobileNumber", "marketCountry", "product", "moq", "businessType", "referralSource", "firstSource"];
+const ONCE_FIELDS = ["name", "email", "brandCompanyName", "mobileNumber", "marketCountry", "product", "moq", "businessType", "referralSource", "referralSourceDetail", "firstSource"];
 
 function assertSafeUpserts(api, uid) {
   const upserts = api.calls.filter((c) => c.name === "upsertMember");
@@ -1460,4 +1460,48 @@ test("브리프가 있는 허용 테스트 이메일(+chtest@techasset.co.kr)은
   const note = noteOf(api, store, "k8");
   assert.ok(note.startsWith("[TEST] [Contact 문의]"));
   assert.ok(note.includes(`Drive 폴더: ${BRIEF_FOLDER}`));
+});
+
+// ── Contact 유입 경로(2026-12-22): 선택지와 Other 상세는 처음 답변 한 쌍만 프로필에 남는다 ──
+function referralContact(answers) {
+  const data = { ...briefContact, ...answers };
+  delete data.briefFiles;
+  if (!("referralSource" in answers)) delete data.referralSource;
+  return data;
+}
+const referralOf = (user) => [user.profile.referralSource, user.profile.referralSourceDetail];
+
+test("유입 경로: 같은 고객의 두 번째 문의는 프로필을 바꾸지 않고 자기 내부대화에만 남는다", async () => {
+  const { api, store, deps } = setup();
+  const submit = (docId, answers) => processSubmission({ source: "contact", docId, data: referralContact(answers), deps });
+  await submit("r1", { referralSource: "Instagram" });
+  await submit("r2", { referralSource: "Other", referralSourceDetail: "A podcast" });
+  const user = api.users.get(syncOf(store, "contact", "r1").channelUserId);
+  assert.equal(syncOf(store, "contact", "r2").channelUserId, user.id);
+  assert.deepEqual(referralOf(user), ["Instagram", undefined]);
+  assert.ok(noteOf(api, store, "r1").includes("유입 경로(고객 선택): Instagram"));
+  assert.ok(noteOf(api, store, "r2").includes("유입 경로(고객 선택): Other — A podcast"));
+  assert.ok(noteOf(api, store, "r2").includes("referralSourceDetail(기존 유입 경로 유지)"));
+});
+
+test("유입 경로: 첫 문의에 답이 없으면 다음 문의의 답 한 쌍이 들어가고, 그 뒤로는 유지된다", async () => {
+  const { api, store, deps } = setup();
+  const submit = (docId, answers) => processSubmission({ source: "contact", docId, data: referralContact(answers), deps });
+  await submit("r1", {});
+  await submit("r2", { referralSource: "Other", referralSourceDetail: "A podcast" });
+  await submit("r3", { referralSource: "Other", referralSourceDetail: "A magazine" });
+  await submit("r4", { referralSource: "TikTok" });
+  const user = api.users.get(syncOf(store, "contact", "r1").channelUserId);
+  assert.deepEqual(referralOf(user), ["Other", "A podcast"]);
+  const patch = api.calls.find((c) => c.name === "patchUser" && (c.args[1].profileOnce || {}).referralSource);
+  assert.equal(patch.args[1].profileOnce.referralSourceDetail, "A podcast", "선택지와 상세는 같은 PATCH로 보낸다");
+});
+
+test("유입 경로: 먼저 온 문의가 늦게 재시도돼도 그사이 들어간 다른 문의의 답과 섞이지 않는다", async () => {
+  const first = referralContact({ referralSource: "Other", referralSourceDetail: "A podcast" });
+  const { api, store, deps } = setup({ sources: { contact: { r1: first } } });
+  const user = api.newUser({ type: "lead", profile: { email: contact.email, referralSource: "LinkedIn" } });
+  await processSubmission({ source: "contact", docId: "r1", data: { ...first, channelUserId: user.id }, deps });
+  assert.deepEqual(referralOf(api.users.get(user.id)), ["LinkedIn", undefined]);
+  assert.equal(syncOf(store, "contact", "r1").status, "success");
 });
