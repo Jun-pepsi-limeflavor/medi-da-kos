@@ -307,6 +307,72 @@ test("Marketing 동의가 있으면 Channel Talk 추적 옵션과 라우트 Page
   assert.deepEqual(channel.of("track").map((c) => c.args[0]), ["PageView"]);
 });
 
+// ---- 동의 직후 반영(2026-12-23) ----
+
+function setConsent(choices: { analytics: boolean; marketing: boolean } | null) {
+  (globalThis as { window: Record<string, unknown> }).window.localStorage = consentStorage(choices);
+}
+
+test("boot 뒤 Marketing 동의: 같은 비회원으로 추적을 켜고 한 번만 다시 boot한다", async () => {
+  const channel = fakeChannel();
+  setConsent(null);
+  const ct = await freshChannelTalk();
+  await ct.bootChannelTalkAsAnonymous("plugin-key", null);
+  setConsent({ analytics: false, marketing: true });
+  await ct.bootChannelTalkAsAnonymous("plugin-key", null);
+  await ct.bootChannelTalkAsAnonymous("plugin-key", null);
+  const options = channel.of("boot").map((c) => c.args[0] as Record<string, unknown>);
+  assert.deepEqual(options.map((o) => [o.trackDefaultEvent, o.trackUtmSource, o.memberId]), [[false, false, undefined], [true, true, undefined]]);
+  assert.equal(ct.getChannelTalkUserId(), "ch-user-1");
+});
+
+test("boot 뒤 Marketing 동의: 회원은 같은 memberId로 다시 boot한다", async () => {
+  const channel = fakeChannel();
+  setConsent(null);
+  stubFetch();
+  const ct = await freshChannelTalk();
+  await ct.bootChannelTalkAsMember("plugin-key", member, null, "token");
+  setConsent({ analytics: false, marketing: true });
+  await ct.bootChannelTalkAsMember("plugin-key", member, null, "token");
+  const options = channel.of("boot").map((c) => c.args[0] as Record<string, unknown>);
+  assert.deepEqual(options.map((o) => [o.trackUtmSource, o.memberId, o.memberHash]), [[false, "uid-1", "hash-abc"], [true, "uid-1", "hash-abc"]]);
+});
+
+test("상담 창이 열려 있으면 다시 boot하지 않고, 닫힌 뒤 반영한다", async () => {
+  const channel = fakeChannel();
+  const { setMessengerOpen } = await import("../../src/lib/channel-talk/launcher.ts");
+  setConsent(null);
+  const ct = await freshChannelTalk();
+  await ct.bootChannelTalkAsAnonymous("plugin-key", null);
+  setConsent({ analytics: false, marketing: true });
+  setMessengerOpen(true);
+  await ct.bootChannelTalkAsAnonymous("plugin-key", null);
+  assert.equal(channel.of("boot").length, 1);
+  assert.equal(channel.of("shutdown").length, 0);
+  setMessengerOpen(false);
+  await ct.bootChannelTalkAsAnonymous("plugin-key", null);
+  assert.equal(channel.of("boot").length, 2);
+});
+
+test("boot 뒤 Analytics 동의: GA client id만 한 번 갱신하고, 동의가 없거나 boot가 이미 보냈으면 보내지 않는다", async () => {
+  const channel = fakeChannel();
+  setConsent(null);
+  const ct = await freshChannelTalk();
+  await ct.bootChannelTalkAsAnonymous("plugin-key", null);
+  ct.sendChannelTalkGaClientId("1.2");
+  assert.equal(channel.of("updateUser").length, 0);
+  setConsent({ analytics: true, marketing: false });
+  ct.sendChannelTalkGaClientId("1.2");
+  ct.sendChannelTalkGaClientId("1.2");
+  assert.deepEqual(channel.of("updateUser").map((c) => c.args[0]), [{ profile: { gaClientId: "1.2", analyticsId: "1.2" } }]);
+  assert.equal(channel.of("boot").length, 1, "Analytics만 동의하면 다시 boot하지 않는다");
+
+  const booted = await freshChannelTalk();
+  await booted.bootChannelTalkAsAnonymous("plugin-key", "1.2");
+  booted.sendChannelTalkGaClientId("1.2");
+  assert.equal(channel.of("updateUser").length, 1);
+});
+
 // ---- 로그아웃 세션 초기화(2026-11-24): 회원 → 비회원일 때만 ch-session-* 삭제 ----
 
 /** document.cookie 가짜. 쓰기는 Channel 호출과 같은 기록(calls)에 남겨 shutdown → 삭제 → boot 순서를 확인한다. */
