@@ -3,9 +3,15 @@ import type { NextConfig } from "next";
 /**
  * Brand card QR code (2026-12-22): the printed URL https://www.medidakos.com/card never changes, only this
  * destination does. Temporary (307) so browsers do not cache it and a later change applies at once.
- * Campaign parameters can be added here later (e.g. "/?utm_source=…"); a visitor's own query string is kept.
+ * Campaign values: agreed UTM naming (2026-12-23). A visitor's other query parameters are kept.
  */
-const BRAND_CARD_DESTINATION = "/";
+const BRAND_CARD_DESTINATION = "/?utm_source=brand-card&utm_medium=qr&utm_campaign=sample-package";
+
+/**
+ * A /card URL that already carries one of these belongs to another campaign: it goes to Home with its own values only.
+ * Next.js merges query strings key by key, so adding the brand card UTM would mix two campaigns.
+ */
+const CAMPAIGN_KEYS = ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "gclid"];
 
 const nextConfig: NextConfig = {
   // Pages of the previous site that the renewal removed (destinations confirmed 2026-11-13). Query strings (UTM)
@@ -28,7 +34,13 @@ const nextConfig: NextConfig = {
       { source: "/landing/korea", destination: "/portfolio", permanent: true },
       { source: "/landing/dashboard", destination: "/portfolio", permanent: true },
       // Brand card QR code: temporary (307), destination above.
-      { source: "/card", destination: BRAND_CARD_DESTINATION, permanent: false },
+      {
+        source: "/card",
+        missing: CAMPAIGN_KEYS.map((key) => ({ type: "query" as const, key })),
+        destination: BRAND_CARD_DESTINATION,
+        permanent: false,
+      },
+      { source: "/card", destination: "/", permanent: false },
     ];
   },
   images: {
