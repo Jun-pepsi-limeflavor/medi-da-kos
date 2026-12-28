@@ -3,6 +3,8 @@
 // 콜백은 boot 성공 때 등록하고, 다시 boot하기 전 shutdown이 지우므로 중복 등록되지 않는다.
 // 쿠키 동의(2026-11-23): SDK 실행·상담·회원 식별은 동의와 무관하게 그대로. 추적 기능(기본 PageView·UTM/referrer 수집,
 // 라우트 이동 PageView)만 Marketing 동의가 있을 때 켠다. hidePopup은 상담 메시지 알림 팝업도 숨기므로 쓰지 않는다.
+// 동의 직후 반영(2026-12-23): 추적 옵션은 boot 때만 정해지므로 Marketing 동의가 새로 생기면 같은 신원으로 다시 boot한다
+// (상담 창이 열려 있으면 닫힌 뒤). GA client id는 updateUser로 넣는다. 철회는 ConsentEnforcer의 새로고침이 처리한다.
 // 로그아웃(2026-11-24): 회원 → 비회원으로 바뀔 때만 shutdown 뒤 ch-session-* 쿠키를 지우고 boot한다. 이 쿠키(30분)가 남으면
 // 비회원 boot가 직전 회원 세션을 이어받아 그 상담이 보인다(로컬 실측 E0·E1b). ch-veil-id·localStorage는 지우지 않는다.
 // SDK shutdown이 메모리 세션 토큰도 비우므로(core의 AuthStorageService.init) 새로고침 없이 처리한다.
@@ -16,15 +18,16 @@ import {
   setPage,
   shutdown,
   track,
+  updateUser,
   type BootOption,
   type Callback,
   type Profile,
   type User,
 } from "@channel.io/channel-web-sdk-loader";
-import { gaBootProfile } from "@/lib/channel-talk/intake";
+import { CHANNEL_TALK_GA_PROFILE_KEY, gaBootProfile } from "@/lib/channel-talk/intake";
 import { cookieDomainsFor } from "@/lib/cookie-consent/cleanup";
 import { hasCookieConsent } from "@/lib/cookie-consent/consent";
-import { setChannelReady, setChannelUnread, setMessengerOpen } from "@/lib/channel-talk/launcher";
+import { isMessengerOpen, setChannelReady, setChannelUnread, setMessengerOpen } from "@/lib/channel-talk/launcher";
 import type { UserProfile } from "@/lib/types";
 
 export { CHANNEL_TALK_GA_PROFILE_KEY } from "@/lib/channel-talk/intake";
@@ -58,6 +61,8 @@ let bootedMemberId: string | null = null;
 let bootedAnonymous = false;
 let lastBootError: string | null = null;
 let lastBootUser: User | null = null;
+let bootedWithTracking = false;
+let sentGaClientId: string | null = null;
 
 /** 서버가 ID 토큰의 uid와 memberId가 같을 때만 해시를 준다. 토큰이 없으면 요청하지 않는다. */
 async function fetchMemberHash(memberId: string, idToken: string | null): Promise<string | undefined> {
@@ -87,6 +92,7 @@ export function channelTrackingOptions(marketing: boolean): Pick<BootOption, "tr
 
 function runBoot(option: BootOption): Promise<User> {
   loadScript();
+  const marketing = hasCookieConsent("marketing");
 
   return new Promise((resolve, reject) => {
     const callback: Callback = (error, user) => {
@@ -100,6 +106,8 @@ function runBoot(option: BootOption): Promise<User> {
 
       lastBootError = null;
       lastBootUser = user;
+      bootedWithTracking = marketing;
+      sentGaClientId = (option.profile?.[CHANNEL_TALK_GA_PROFILE_KEY] as string | undefined) ?? null;
       setChannelReady(true); // the site launcher shows only from here
       // Site launcher (ChannelTalkLauncher) shows the messenger state; shutdown clears these callbacks.
       onShowMessenger(() => setMessengerOpen(true));
@@ -112,7 +120,7 @@ function runBoot(option: BootOption): Promise<User> {
     // Figma launcher: hide the SDK's default button; the site launcher opens/closes the messenger itself.
     // No customLauncherSelector (2026-11-13): the SDK's own click binding did not open the messenger in real Chrome,
     // and keeping it alongside our showMessenger call would toggle twice.
-    boot({ ...option, ...channelTrackingOptions(hasCookieConsent("marketing")), hideChannelButtonOnBoot: true }, callback);
+    boot({ ...option, ...channelTrackingOptions(marketing), hideChannelButtonOnBoot: true }, callback);
   });
 }
 
@@ -129,6 +137,25 @@ function logBootFailure(mode: "member" | "anonymous", error: unknown) {
 
 export function isChannelTalkBooted(): boolean {
   return Boolean(bootedMemberId || bootedAnonymous) && !lastBootError;
+}
+
+/** Already booted for this visitor (uid, or null for anonymous). */
+export function isChannelTalkBootedAs(uid: string | null): boolean {
+  return isChannelTalkBooted() && (uid ? bootedMemberId === uid : bootedAnonymous);
+}
+
+/** Marketing consent arrived after a boot without tracking. Never interrupts an open messenger. */
+function needsTrackingReboot(): boolean {
+  return hasCookieConsent("marketing") && !bootedWithTracking && !isMessengerOpen();
+}
+
+/** Adds the GA client id to the booted visitor's profile when Analytics consent came after boot. Same keys as boot. */
+export function sendChannelTalkGaClientId(gaClientId: string): void {
+  if (!isChannelTalkBooted() || sentGaClientId === gaClientId || !hasCookieConsent("analytics")) return;
+  sentGaClientId = gaClientId;
+  updateUser({ profile: gaBootProfile(gaClientId) }, (error) => {
+    if (error) sentGaClientId = null; // the next page load sends it with boot
+  });
 }
 
 /**
@@ -152,7 +179,7 @@ export async function bootChannelTalkAsMember(
   gaClientId: string | null,
   idToken: string | null = null,
 ): Promise<void> {
-  if (bootedMemberId === user.uid && !lastBootError) {
+  if (bootedMemberId === user.uid && !lastBootError && !needsTrackingReboot()) {
     return;
   }
 
@@ -196,7 +223,7 @@ export async function bootChannelTalkAsAnonymous(
   pluginKey: string,
   gaClientId: string | null,
 ): Promise<void> {
-  if (bootedAnonymous && !bootedMemberId && !lastBootError) {
+  if (bootedAnonymous && !bootedMemberId && !lastBootError && !needsTrackingReboot()) {
     return;
   }
 

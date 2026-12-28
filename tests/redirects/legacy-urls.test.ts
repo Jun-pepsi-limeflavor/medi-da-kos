@@ -9,7 +9,7 @@ register("../esm-alias-loader.mjs", import.meta.url);
 const { default: nextConfig } = await import("../../next.config.ts");
 const { ROUTES } = await import("../../src/lib/config/routes.ts");
 
-type Redirect = { source: string; destination: string; permanent: boolean };
+type Redirect = { source: string; destination: string; permanent: boolean; missing?: { type: string; key: string }[] };
 const redirects = (await nextConfig.redirects!()) as Redirect[];
 
 // [source, destination, permanent] — 페이지가 실제로 있었던 URL만(origin/main·Git 이력 기준).
@@ -24,6 +24,7 @@ const EXPECTED: Array<[string, string, boolean]> = [
   ["/korea", "/portfolio", true],
   ["/landing/korea", "/portfolio", true],
   ["/landing/dashboard", "/portfolio", true],
+  ["/card", "/?utm_source=brand-card&utm_medium=qr&utm_campaign=sample-package", false],
   ["/card", "/", false],
 ];
 
@@ -85,7 +86,19 @@ test("removed admin and test pages stay 404 (no public redirect)", () => {
 
 test("brand card QR URL: /card is a temporary (307) redirect, so its destination can change later", () => {
   const card = redirects.filter((r) => matches(r.source, BRAND_CARD));
-  assert.equal(card.length, 1);
-  assert.equal(card[0].permanent, false);
-  assert.equal(pathOf(card[0].destination), ROUTES.home);
+  assert.equal(card.length, 2);
+  for (const r of card) {
+    assert.equal(r.permanent, false);
+    assert.equal(pathOf(r.destination), ROUTES.home);
+  }
+});
+
+test("brand card UTM is added only when the URL has no campaign value of its own (never mixed)", () => {
+  const [branded, plain] = redirects.filter((r) => r.source === BRAND_CARD);
+  assert.deepEqual(
+    branded.missing?.map((m) => `${m.type}:${m.key}`),
+    ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "gclid"].map((key) => `query:${key}`),
+  );
+  assert.equal(plain.missing, undefined);
+  assert.equal(plain.destination, "/");
 });

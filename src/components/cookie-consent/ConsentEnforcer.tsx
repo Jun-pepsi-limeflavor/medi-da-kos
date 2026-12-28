@@ -5,8 +5,10 @@
 // - 같은 탭·다른 탭(storage 이벤트)에서 동의가 줄면: 실행 중인 GA4·Meta에 거부 신호를 보내고 저장소를 지운 뒤 새로고침한다.
 //   이미 로드된 스크립트는 페이지에서 내릴 수 없어서, 새로고침으로 동의된 것만 다시 로드한다
 // - 동의가 늘면(서버 기록 확인 후) GoogleAnalytics·MetaPixel이 그 자리에서 로드한다(새로고침 없음)
+// - 랜딩 UTM의 보관·저장·폐기도 여기서 시작한다(use-utm-params.ts)
 // - 페이지를 열 때 아직 서버에 기록되지 않은 동의 이벤트를 다시 보낸다(consent-sync.ts)
 import { useEffect, useRef } from "react";
+import { useUtmCapture } from "@/hooks/use-utm-params";
 import { GOOGLE_CONSENT_DEFAULT } from "@/lib/analytics/google-consent";
 import { clearCategoryStorage } from "@/lib/cookie-consent/cleanup";
 import { useEffectiveConsent, type CookieChoices } from "@/lib/cookie-consent/consent";
@@ -16,6 +18,7 @@ export function ConsentEnforcer() {
   const choices = useEffectiveConsent();
   const analytics = choices?.analytics;
   const marketing = choices?.marketing;
+  useUtmCapture();
   const previous = useRef<CookieChoices | null>(null);
 
   useEffect(() => {
